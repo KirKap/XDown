@@ -131,16 +131,11 @@ object AppStrings {
     const val channelDescription = "Прогресс и результат загрузок видео и GIF"
     const val notifPreparing = "Подготовка загрузки…"
     fun notifBatchTitle(index: Int, total: Int): String =
-        "XDown — загрузка $index из $total"
+        "Файл $index из $total"
 
-    const val notifDoneTitle = "Готово"
-    const val notifPartialTitle = "Готово с ошибками"
-    const val notifDoneOne = "Файл сохранён в галерею"
-    fun notifDoneMany(count: Int): String = "Сохранено файлов: $count"
+    const val notifDoneTitle = "Загрузка завершена. Нажмите, чтобы открыть"
     const val notifErrorTitle = "Ошибка загрузки"
     fun notifErrorMany(count: Int): String = "Не удалось сохранить файлов: $count"
-    fun notifPartial(done: Int, failed: Int): String =
-        "Сохранено: $done · Ошибок: $failed"
 
     // ---------------------------------------------------------------- Размеры
 

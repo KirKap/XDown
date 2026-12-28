@@ -75,7 +75,7 @@ class DownloadService : Service() {
         latestStartId = startId
 
         // Перейти в foreground до чтения и записи очереди.
-        runCatching {
+        if (workerJob?.isActive != true) runCatching {
             ServiceCompat.startForeground(
                 this,
                 NOTIF_PROGRESS_ID,
@@ -145,13 +145,11 @@ class DownloadService : Service() {
             }
         }
 
-        val done = batchDone
-        val failed = batchFailed
         runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             notificationManager.cancel(NOTIF_PROGRESS_ID)
-            if (done + failed > 0) {
-                notificationManager.notify(NOTIF_FINAL_ID, buildFinalNotification(done, failed))
+            if (batchFailed > 0) {
+                notificationManager.notify(NOTIF_FINAL_ID, buildErrorNotification(batchFailed))
             }
         }
         stopSelf(latestStartId)
@@ -165,7 +163,7 @@ class DownloadService : Service() {
         val downloadCap = if (wantGif) 60 else 70
 
         repository.updateProgress(task.id, TaskStatus.DOWNLOADING, 0)
-        notifyProgress(task, indexInBatch, force = true)
+        notifyProgress(task, indexInBatch, force = true, indeterminate = true)
 
         val tempKey = Integer.toHexString(task.id.hashCode())
         val tempVideo = File(cacheDir, "video_$tempKey.mp4")
@@ -179,7 +177,7 @@ class DownloadService : Service() {
                     if (read > 0) 1 else 0
                 }
                 repository.updateProgress(task.id, TaskStatus.DOWNLOADING, pct)
-                notifyProgress(task, indexInBatch)
+                notifyProgress(task, indexInBatch, indeterminate = total == null || total <= 0)
             }
             repository.updateProgress(task.id, TaskStatus.DOWNLOADING, downloadCap)
 
@@ -212,6 +210,9 @@ class DownloadService : Service() {
                 isVideo = !wantGif,
             )
             repository.complete(task.id, saved.uri, saved.displayName, saved.sizeBytes)
+            runCatching {
+                notificationManager.notify(saved.uri.toString(), NOTIF_FINAL_ID, completedNotification(saved, task.mimeType))
+            }
         } finally {
             runCatching { tempVideo.delete() }
             runCatching { tempGif?.delete() }
@@ -253,42 +254,36 @@ class DownloadService : Service() {
         TaskStatus.FAILED -> AppStrings.statusFailed
     }
 
-    private fun buildProgressNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_download)
-            .setContentTitle("XDown")
-            .setContentText(AppStrings.notifPreparing)
-            .setContentIntent(contentIntent())
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(0, 0, true)
-            .build()
-    }
-
-    private fun progressNotification(task: DownloadTask, indexInBatch: Int): Notification {
+    private fun buildProgressNotification(
+        task: DownloadTask? = null,
+        indexInBatch: Int = 1,
+        indeterminate: Boolean = true,
+    ): Notification {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_download)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+
+        if (task == null) return builder.setContentTitle(AppStrings.notifPreparing)
+            .setProgress(0, 0, true).build()
 
         val total = indexInBatch + repository.tasks.value.count { it.status == TaskStatus.QUEUED }
-        val overallPercent = (((indexInBatch - 1).coerceAtLeast(0) * 100 + task.progress.coerceIn(0, 100)) /
-            total.coerceAtLeast(1)).coerceIn(0, 100)
-        builder.setContentTitle(AppStrings.notifBatchTitle(indexInBatch, total))
-            .setContentText("${statusText(task)}: ${task.plannedFileName}")
-            .setProgress(100, overallPercent, false)
+        if (total > 1) builder.setSubText(AppStrings.notifBatchTitle(indexInBatch, total))
+        builder.setContentTitle(task.plannedFileName)
+            .setContentText(if (indeterminate) AppStrings.statusDownloading else statusText(task))
+            .setProgress(100, task.progress, indeterminate)
         return builder.build()
     }
 
     @Synchronized
-    private fun notifyProgress(original: DownloadTask, indexInBatch: Int, force: Boolean = false) {
+    private fun notifyProgress(
+        original: DownloadTask, indexInBatch: Int, force: Boolean = false, indeterminate: Boolean = false,
+    ) {
         val task = repository.tasks.value.firstOrNull { it.id == original.id } ?: return
         val now = SystemClock.elapsedRealtime()
         val percent = task.progress
@@ -296,21 +291,32 @@ class DownloadService : Service() {
         lastNotifPercent = percent
         lastNotifAt = now
         runCatching {
-            notificationManager.notify(NOTIF_PROGRESS_ID, progressNotification(task, indexInBatch))
+            notificationManager.notify(NOTIF_PROGRESS_ID, buildProgressNotification(task, indexInBatch, indeterminate))
         }
     }
 
-    private fun buildFinalNotification(done: Int, failed: Int): Notification {
-        val (title, text) = when {
-            failed == 0 -> AppStrings.notifDoneTitle to if (done == 1) AppStrings.notifDoneOne else AppStrings.notifDoneMany(done)
-            done == 0 -> AppStrings.notifErrorTitle to if (failed == 1) {
-                AppStrings.error(lastBatchErrorCode ?: ErrorCode.UNKNOWN, lastBatchErrorArg)
-            } else AppStrings.notifErrorMany(failed)
-            else -> AppStrings.notifPartialTitle to AppStrings.notifPartial(done, failed)
+    private fun completedNotification(saved: MediaStoreSaver.SavedFile, mimeType: String): Notification {
+        val view = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(saved.uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(saved.displayName)
+            .setContentText(AppStrings.notifDoneTitle)
+            .setContentIntent(PendingIntent.getActivity(this, 0, view, PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+    }
+
+    private fun buildErrorNotification(failed: Int): Notification {
+        val text = if (failed == 1) {
+            AppStrings.error(lastBatchErrorCode ?: ErrorCode.UNKNOWN, lastBatchErrorArg)
+        } else AppStrings.notifErrorMany(failed)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download)
-            .setContentTitle(title)
+            .setContentTitle(AppStrings.notifErrorTitle)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(contentIntent())

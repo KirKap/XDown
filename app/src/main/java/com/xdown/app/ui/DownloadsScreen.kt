@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,9 +38,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +78,18 @@ fun DownloadsScreen(
         EmptyDownloads(modifier)
         return
     }
+    val listState = rememberLazyListState()
+    val firstId = tasks.first().id
+    var previousFirstId by rememberSaveable { mutableStateOf(firstId) }
+    LaunchedEffect(firstId) {
+        // При удалении первой карточки сохраняем позицию в истории.
+        if (firstId != previousFirstId && tasks.any { it.id == previousFirstId }) {
+            listState.scrollToItem(0)
+        }
+        previousFirstId = firstId
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

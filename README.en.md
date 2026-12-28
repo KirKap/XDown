@@ -22,6 +22,12 @@ XDown saves videos and animated GIFs from public `x.com` and `twitter.com` posts
 
 MP4 files are saved to `Movies/XDown`, GIFs to `Pictures/XDown` via MediaStore. The file name contains the author, post ID, attachment ID and its index. If names collide, the actual name assigned by MediaStore is used. No full storage access permission is required. On Android 13+, you can allow notifications about download progress and results.
 
+### What's new in 1.0.1
+
+- Downloads scrolls to new files, including those added via Share. Progress updates and removing entries keep your place in the list.
+- The notification shows progress for the current file and its position in a batch. If the file size is unknown, the indicator runs without a percentage. Adding more tasks preserves the current progress.
+- Each saved MP4 or GIF gets a separate notification with its file name. Tap it to open the file. A separate notification shows the reason for a single failure or the number of failures if several files failed.
+
 ## Language and appearance
 
 XDown works in Russian only, regardless of the system locale. The interface, notifications, error messages and the "Download in XDown" share label are always in Russian. Post text and author names are shown as-is. The language of system dialogs and the Share menu itself is controlled by Android.
