@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/KirKap/XDown?label=release)](https://github.com/KirKap/XDown/releases/latest)
 [![License: KirKap No-Anthropic 1.0](https://img.shields.io/badge/license-KirKap%20No--Anthropic%201.0-red.svg)](LICENSE)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B%20(API%2029)-3DDC84.svg)
-![Kotlin 2.0.21](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF.svg)
+![Kotlin 2.5.0](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF.svg)
 [![Build](https://github.com/KirKap/XDown/actions/workflows/build.yml/badge.svg)](https://github.com/KirKap/XDown/actions/workflows/build.yml)
 
 XDown saves photos, videos and animated GIFs from public `x.com` and `twitter.com` posts. The app fetches the post, previews and media directly from X servers. There is no backend, cloud converter or analytics. An internet connection is required to fetch posts and download files.
@@ -21,6 +21,10 @@ XDown saves photos, videos and animated GIFs from public `x.com` and `twitter.co
 - **Downloads.** This tab shows the queue, progress, errors and saved files. You can retry a failed download, open, share or remove a history entry. Removing an entry keeps the file in the gallery. Duplicate jobs with the same post, attachment, quality and format are skipped while they are active or marked as completed. To re-download a file removed from the gallery, remove its history entry first.
 
 MP4 files are saved to `Movies/XDown`, GIFs and photos to `Pictures/XDown` via MediaStore. The file name contains the author, post ID, attachment ID and its index. If names collide, the actual name assigned by MediaStore is used. No full storage access permission is required. On Android 13+, you can allow notifications about download progress and results.
+
+### What's new in 1.0.3
+- Build stack updated: Gradle 9.9.4, AGP 9.5.3, built-in Kotlin 2.5.0, Compose BOM 2026.12.00, compileSdk/targetSdk 37; libraries updated, including OkHttp 5.5.1 and Glide gifencoder-integration 5.0.10.
+- User-facing features and UI are unchanged. The APK is signed with the same debug key and installs over 1.0.2; unit tests, lint and APK build were verified.
 
 ### What's new in 1.0.2
 - The app now saves images from public posts: a single photo, multiple photos, and photos mixed with videos or GIFs. Cards show previews, format and resolution; the quality and format block is hidden for photo-only posts. Photos are downloaded at original size and saved to `Pictures/XDown`, with the same selection, queue, progress, notifications and history as videos.
@@ -44,7 +48,7 @@ Renders: [home screen](docs/render-home.png), [result with sample data](docs/ren
 
 ## Build and install
 
-Android 10+ (API 29), compileSdk and targetSdk 35. Stack: Kotlin 2.0.21, Compose Material 3, AGP 8.7.3, Gradle Wrapper 8.9, JDK 21, JVM target 17. Install Android SDK Platform 35 and Build Tools 35.0.0. The first build requires access to dependency repositories.
+Android 10+ (API 29), compileSdk 37 (37.2) and targetSdk 37. Stack: Kotlin 2.5.0 (built into AGP 9), Compose Material 3, AGP 9.5.3, Gradle Wrapper 9.9.4, JDK 21, JVM target 17. Install Android SDK Platform 37.2 and Build Tools 37.0.0. The first build requires access to dependency repositories.
 
 From the repository root (Windows example, use your own paths to JDK 21 and the Android SDK):
 
