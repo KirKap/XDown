@@ -3,6 +3,7 @@ package com.xdown.app
 import com.xdown.app.data.*
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,5 +88,43 @@ class LiveXTest {
         }
         verify("1577719286659006464", 4, MediaType.VIDEO, 364454)
         verify("2130707892672020823", 1, MediaType.GIF, 204120)
+    }
+    @Test fun imagePosts() {
+        val api = XApiClient()
+        val downloader = MediaDownloader()
+        fun verifyImages(id: String, expectedCount: Int, expectedExt: String, expectedMime: String) {
+            val post = api.fetchTweet(id, "https://x.com/i/status/$id")
+            println("$id ${post.authorHandle}: ${post.media.size} media ${post.media.map { it.type }}")
+            assertEquals(expectedCount, post.media.size)
+            assertTrue(post.media.all { it.type == MediaType.IMAGE })
+            assertEquals(expectedCount, post.media.map { it.id }.toSet().size)
+            post.media.forEachIndexed { i, media ->
+                assertTrue("width ${media.width}", media.width > 0)
+                assertTrue("height ${media.height}", media.height > 0)
+                val task = buildTasks(post, setOf(media.id), Quality.BEST, OutputFormat.ORIGINAL).single()
+                assertEquals(expectedExt, task.extension)
+                assertEquals(expectedMime, task.mimeType)
+                assertTrue(task.outputIsImage)
+                assertFalse(task.outputIsGif)
+                val variant = media.variants.single()
+                assertTrue(variant.url.contains("name=orig"))
+                assertTrue(media.previewUrl.contains("name=large"))
+                val file = java.io.File("build/image-probe/$id-$i.${task.extension}").apply { parentFile?.mkdirs() }
+                downloader.downloadImage(variant.url, file) { _, _ -> }
+                val head = file.inputStream().use { it.readNBytes(12) }
+                when (expectedExt) {
+                    "jpg" -> assertArrayEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()), head.copyOfRange(0, 3))
+                    "png" -> assertArrayEquals(
+                        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+                        head.copyOfRange(0, 8),
+                    )
+                }
+                println("  ${media.id} ${media.width}x${media.height} ${file.name} ${file.length()} bytes")
+            }
+        }
+        // Один JPG, один PNG и пост с двумя фотографиями.
+        verifyImages("2138655213179330787", 1, "jpg", "image/jpeg")
+        verifyImages("2138000856251298093", 1, "png", "image/png")
+        verifyImages("2137941292189372851", 2, "jpg", "image/jpeg")
     }
 }

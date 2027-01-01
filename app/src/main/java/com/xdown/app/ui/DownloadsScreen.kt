@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xdown.app.data.DownloadTask
+import com.xdown.app.data.MediaStoreSaver
 import com.xdown.app.data.TaskStatus
 import com.xdown.app.data.errorCodeOf
 import com.xdown.app.i18n.AppStrings
@@ -220,9 +221,14 @@ private fun TaskCard(
                         modifier = Modifier.fillMaxSize(),
                         shape = RoundedCornerShape(12.dp),
                         iconSize = 22.dp,
+                        isImage = task.outputIsImage,
                     )
                     OverlayBadge(
-                        text = if (isGif) "GIF" else "MP4",
+                        text = when {
+                            task.outputIsImage -> task.extension.uppercase()
+                            isGif -> "GIF"
+                            else -> "MP4"
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(4.dp),
@@ -291,7 +297,7 @@ private fun TaskCard(
             }
             if (task.status == TaskStatus.DONE) {
                 Spacer(Modifier.height(8.dp))
-                val folder = if (isGif) "Pictures/XDown" else "Movies/XDown"
+                val folder = MediaStoreSaver.collectionLabel(isVideo = !isGif && !task.outputIsImage)
                 Text(
                     text = AppStrings.fileMeta(folder, AppStrings.formatSize(task.sizeBytes)),
                     style = MaterialTheme.typography.bodySmall,

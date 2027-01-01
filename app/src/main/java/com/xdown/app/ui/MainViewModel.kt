@@ -126,7 +126,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startParse(link, autoDownload = false)
     }
 
-    /** Обработка текста из системного «Поделиться»: разбор и авто-загрузка всех видео/GIF. */
+    /** Обработка текста из системного «Поделиться»: разбор и авто-загрузка всех фото, видео и GIF. */
     fun onShareText(text: String) {
         val link = UrlParser.parseTweetLink(text)
         if (link == null) {

@@ -40,22 +40,23 @@ object AppStrings {
     const val step1Title = "Вставьте ссылку"
     const val step1Desc = "Скопируйте адрес поста X и вставьте его в поле выше."
     const val step2Title = "Выберите вложения"
-    const val step2Desc = "Отметьте нужные видео или GIF, качество и формат."
+    const val step2Desc = "Отметьте нужные фото, видео или GIF; для видео доступны качество и формат."
     const val step3Title = "Заберите из галереи"
-    const val step3Desc = "Файлы сохраняются в Movies/XDown и Pictures/XDown."
+    const val step3Desc = "Видео сохраняются в Movies/XDown, фото и GIF — в Pictures/XDown."
 
     const val shareTipTitle = "Через «Поделиться»"
-    const val shareTipDesc = "В X нажмите «Поделиться» и выберите XDown — приложение само найдёт все видео и GIF в посте и запустит загрузку."
+    const val shareTipDesc = "В X нажмите «Поделиться» и выберите XDown — приложение само найдёт все фото, видео и GIF в посте и запустит загрузку."
 
     const val attachmentsTitle = "Вложения"
     const val unknownAuthor = "Неизвестный автор"
     const val videoLabel = "Видео"
+    const val photoLabel = "Фото"
     fun bitrateLabel(bitrate: Int): String? = when {
         bitrate <= 0 -> null
         bitrate < 1_000_000 -> "${bitrate / 1000} кбит/с"
         else -> String.format(locale, "%.1f Мбит/с", bitrate / 1e6)
     }
-    const val attachmentsUnit = "видео / GIF"
+    const val attachmentsUnit = "фото / видео / GIF"
 
     const val qualityLabel = "Качество"
     const val qualityBest = "Лучшее"
@@ -64,11 +65,11 @@ object AppStrings {
     const val formatLabel = "Формат"
     const val formatOriginal = "Оригинал"
     const val formatGif = "GIF"
-    const val formatHintOriginal = "Видео сохраняются как MP4, анимированные GIF — как GIF."
-    const val formatHintGif = "Видео и GIF будут перекодированы в GIF на устройстве (до 480 пикселей)."
+    const val formatHintOriginal = "Видео сохраняются как MP4, анимированные GIF — как GIF, фото — в оригинале."
+    const val formatHintGif = "Видео и GIF будут перекодированы в GIF на устройстве (до 480 пикселей). Фото сохранятся в оригинале."
 
-    const val noMediaTitle = "В этом посте нет видео или GIF"
-    const val noMediaDesc = "Приложение сохраняет только видео и анимированные GIF. Фото и текст остаются в X."
+    const val noMediaTitle = "В этом посте нет фото, видео или GIF"
+    const val noMediaDesc = "Приложение сохраняет фото, видео и анимированные GIF. Текст остаётся в X."
 
     const val selectedLabel = "Выбрано"
     const val notSelectedLabel = "Не выбрано"
@@ -128,7 +129,7 @@ object AppStrings {
     // ----------------------------------------------------------- Уведомления
 
     const val channelName = "Загрузки XDown"
-    const val channelDescription = "Прогресс и результат загрузок видео и GIF"
+    const val channelDescription = "Прогресс и результат загрузок фото, видео и GIF"
     const val notifPreparing = "Подготовка загрузки…"
     fun notifBatchTitle(index: Int, total: Int): String =
         "Файл $index из $total"
@@ -174,15 +175,18 @@ object AppStrings {
             ErrorCode.SYNDICATION_UNAVAILABLE -> "Резервный источник X недоступен (код $aText)"
             ErrorCode.SYNDICATION_BAD_RESPONSE -> "Резервный источник X вернул некорректный ответ"
             ErrorCode.SYNDICATION_EMPTY -> "Пустой ответ резервного источника"
-            ErrorCode.DOWNLOAD_HTTP -> "Не удалось скачать видео: сервер ответил кодом $aText"
+            ErrorCode.DOWNLOAD_HTTP -> "Не удалось скачать файл: сервер ответил кодом $aText"
             ErrorCode.DOWNLOAD_EMPTY_RESPONSE -> "Сервер вернул пустой ответ"
             ErrorCode.DOWNLOAD_NOT_VIDEO_MIME -> "Сервер вернул не видео ($aText). Ссылка на видео могла устареть."
             ErrorCode.DOWNLOAD_NOT_VIDEO -> "Сервер вернул не видео. Ссылка на видео могла устареть."
+            ErrorCode.DOWNLOAD_NOT_IMAGE_MIME -> "Сервер вернул не изображение ($aText). Ссылка на фото могла устареть."
+            ErrorCode.DOWNLOAD_NOT_IMAGE -> "Сервер вернул не изображение. Ссылка на фото могла устареть."
             ErrorCode.DOWNLOAD_INTERRUPTED -> "Соединение прервалось при скачивании: ${a ?: noNetworkDetails}"
             ErrorCode.DOWNLOAD_EMPTY_FILE -> "Сервер вернул пустой файл"
             ErrorCode.DOWNLOAD_INCOMPLETE -> "Файл скачан не полностью (получено $aText байт)."
-            ErrorCode.DOWNLOAD_NETWORK -> "Не удалось скачать видео: ${a ?: noNetworkDetails}"
+            ErrorCode.DOWNLOAD_NETWORK -> "Не удалось скачать файл: ${a ?: noNetworkDetails}"
             ErrorCode.NO_MP4_VARIANT -> "Нет подходящего MP4-варианта для выбранного качества"
+            ErrorCode.NO_IMAGE_URL -> "Не удалось получить ссылку на изображение"
             ErrorCode.GIF_OPEN_FAILED -> "Не удалось открыть видео для перекодирования в GIF"
             ErrorCode.GIF_NO_DURATION -> "Не удалось определить длительность видео для GIF"
             ErrorCode.GIF_NO_FRAME -> "Не удалось декодировать кадр видео"

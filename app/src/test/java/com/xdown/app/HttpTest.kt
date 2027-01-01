@@ -66,4 +66,13 @@ class HttpTest {
         assertEquals(ErrorCode.DOWNLOAD_NOT_VIDEO, failure.code)
         assertFalse(file.exists())
     }
+    @Test fun invalidImageIsDeleted() {
+        val file = folder.newFile()
+        val downloader = MediaDownloader(client { 200 to "not an image stream" })
+        val failure = assertThrows(XDownException::class.java) {
+            downloader.downloadImage("https://pbs.twimg.com/media/test.jpg?name=orig", file) { _, _ -> }
+        }
+        assertEquals(ErrorCode.DOWNLOAD_NOT_IMAGE, failure.code)
+        assertFalse(file.exists())
+    }
 }

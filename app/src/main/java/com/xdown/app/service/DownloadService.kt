@@ -21,6 +21,7 @@ import com.xdown.app.data.ErrorCode
 import com.xdown.app.data.GifTranscoder
 import com.xdown.app.data.MediaDownloader
 import com.xdown.app.data.MediaStoreSaver
+import com.xdown.app.data.MediaType
 import com.xdown.app.data.TaskStatus
 import com.xdown.app.data.TweetParser
 import com.xdown.app.data.XDownException
@@ -157,6 +158,10 @@ class DownloadService : Service() {
 
     private fun processTask(task: DownloadTask, indexInBatch: Int, checkActive: () -> Unit) {
         val media = task.media
+        if (media.type == MediaType.IMAGE) {
+            processImageTask(task, indexInBatch, checkActive)
+            return
+        }
         val variant = TweetParser.selectVariant(media, task.quality)
             ?: throw XDownException(ErrorCode.NO_MP4_VARIANT)
         val wantGif = task.outputIsGif
@@ -221,6 +226,42 @@ class DownloadService : Service() {
 
     // ------------------------------------------------------------ Notifications
 
+    private fun processImageTask(task: DownloadTask, indexInBatch: Int, checkActive: () -> Unit) {
+        val variant = task.media.variants.firstOrNull { it.url.isNotBlank() }
+            ?: throw XDownException(ErrorCode.NO_IMAGE_URL)
+        repository.updateProgress(task.id, TaskStatus.DOWNLOADING, 0)
+        notifyProgress(task, indexInBatch, force = true, indeterminate = true)
+        val tempKey = Integer.toHexString(task.id.hashCode())
+        val tempImage = File(cacheDir, "image_$tempKey.${task.extension}")
+        try {
+            downloader.downloadImage(variant.url, tempImage) { read, total ->
+                checkActive()
+                val pct = if (total != null && total > 0) {
+                    ((read * 100) / total).toInt().coerceIn(0, 100)
+                } else {
+                    if (read > 0) 1 else 0
+                }
+                repository.updateProgress(task.id, TaskStatus.DOWNLOADING, pct)
+                notifyProgress(task, indexInBatch, indeterminate = total == null || total <= 0)
+            }
+            repository.updateProgress(task.id, TaskStatus.DOWNLOADING, 100)
+            checkActive()
+            val displayName = buildFileName(task.authorHandle, task.tweetId, task.mediaId, task.index, task.extension)
+            val saved = MediaStoreSaver.save(
+                context = applicationContext,
+                source = tempImage,
+                displayName = displayName,
+                mimeType = task.mimeType,
+                isVideo = false,
+            )
+            repository.complete(task.id, saved.uri, saved.displayName, saved.sizeBytes)
+            runCatching {
+                notificationManager.notify(saved.uri.toString(), NOTIF_FINAL_ID, completedNotification(saved, task.mimeType))
+            }
+        } finally {
+            runCatching { tempImage.delete() }
+        }
+    }
     private fun createChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,

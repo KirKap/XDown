@@ -13,6 +13,8 @@ import com.xdown.app.data.XDownException
 import com.xdown.app.data.buildFileName
 import com.xdown.app.data.buildTasks
 import com.xdown.app.data.errorCodeOf
+import com.xdown.app.data.imageExtensionFromUrl
+import com.xdown.app.data.imageMimeTypeFromUrl
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,12 +75,24 @@ class TweetParserTest {
     }
 
     @Test
-    fun gqlOkHasNoVideos() {
+    fun gqlOkHasTwoPhotos() {
         val post = parseFixture("gql_ok.json", "1194562120916045825")
         assertEquals("WYATT 6", post.authorName)
         assertEquals("Windham6", post.authorHandle)
         assertTrue(post.text.startsWith("I saw you"))
-        assertTrue(post.media.isEmpty())
+        assertEquals(listOf("1194562114410762241", "1194562114410754048"), post.media.map { it.id })
+        assertTrue(post.media.all { it.type == MediaType.IMAGE })
+        val first = post.media[0]
+        assertEquals(600, first.width)
+        assertEquals(338, first.height)
+        assertNull(first.durationMs)
+        assertEquals("https://pbs.twimg.com/media/EJPv6fuX0AEIlhe.jpg?name=large", first.previewUrl)
+        val variant = first.variants.single()
+        assertEquals("https://pbs.twimg.com/media/EJPv6fuX0AEIlhe.jpg?name=orig", variant.url)
+        assertEquals(600, variant.width)
+        assertEquals(338, variant.height)
+        assertEquals(300, post.media[1].height)
+        assertEquals("https://pbs.twimg.com/media/EJPv6fuXsAASigP.jpg?name=orig", post.media[1].variants.single().url)
     }
 
     @Test
@@ -232,15 +246,48 @@ class TweetParserTest {
             }}}}
         """.trimIndent()
         val post = TweetParser.parseGraphql(json.parseToJsonElement(raw), "10", "")
-        assertEquals(listOf("100", "101", "104"), post.media.map { it.id })
-        assertEquals(listOf(MediaType.VIDEO, MediaType.GIF, MediaType.VIDEO), post.media.map { it.type })
+        assertEquals(listOf("100", "101", "102", "104"), post.media.map { it.id })
+        assertEquals(listOf(MediaType.VIDEO, MediaType.GIF, MediaType.IMAGE, MediaType.VIDEO), post.media.map { it.type })
         assertEquals(2, post.media[0].variants.size)
         assertEquals(listOf(256000, 2176000), post.media[0].variants.map { it.bitrate })
         assertEquals(864, post.media[1].width)
         assertNull(post.media[1].durationMs)
-        assertEquals(640, post.media[2].width)
-        assertEquals(360, post.media[2].height)
-        assertEquals(3000L, post.media[2].durationMs)
+        assertEquals("https://pbs.twimg.com/p.jpg?name=orig", post.media[2].variants.single().url)
+        assertEquals("https://pbs.twimg.com/p.jpg?name=large", post.media[2].previewUrl)
+        assertEquals(640, post.media[3].width)
+        assertEquals(360, post.media[3].height)
+        assertEquals(3000L, post.media[3].durationMs)
+    }
+    @Test
+    fun postWithSeveralPhotosKeepsOrderAndResolutions() {
+        val raw = """
+            {"data":{"tweetResult":{"result":{"__typename":"Tweet",
+              "core":{"user_results":{"result":{"legacy":{"name":"Photos","screen_name":"photos"}}}},
+              "legacy":{"full_text":"Two photos","extended_entities":{"media":[
+                {"id_str":"201","type":"photo","media_url_https":"https://pbs.twimg.com/media/a.jpg",
+                 "original_info":{"width":1200,"height":800}},
+                {"id_str":"202","type":"photo","media_url_https":"https://pbs.twimg.com/media/b.png?format=png",
+                 "original_info":{"width":640,"height":960}},
+                {"id_str":"203","type":"photo","media_url_https":"http://pbs.twimg.com/media/c.jpg",
+                 "sizes":{"large":{"w":1080,"h":1080}}}
+              ]}}
+            }}}}
+        """.trimIndent()
+        val post = TweetParser.parseGraphql(json.parseToJsonElement(raw), "20", "")
+        assertEquals(listOf("201", "202", "203"), post.media.map { it.id })
+        assertTrue(post.media.all { it.type == MediaType.IMAGE })
+        assertEquals(listOf(1200, 640, 1080), post.media.map { it.width })
+        assertEquals(listOf(800, 960, 1080), post.media.map { it.height })
+        assertEquals(
+            "https://pbs.twimg.com/media/b.png?format=png&name=orig",
+            post.media[1].variants.single().url,
+        )
+        assertEquals("https://pbs.twimg.com/media/c.jpg?name=orig", post.media[2].variants.single().url)
+        assertEquals("png", imageExtensionFromUrl(post.media[1].variants.single().url))
+        assertEquals("image/png", imageMimeTypeFromUrl(post.media[1].variants.single().url))
+        assertEquals("jpg", imageExtensionFromUrl(post.media[2].variants.single().url))
+        assertEquals("image/jpeg", imageMimeTypeFromUrl(post.media[2].variants.single().url))
+        assertEquals("webp", imageExtensionFromUrl("https://pbs.twimg.com/media/x.jpg?format=webp&name=orig"))
     }
 
     @Test
@@ -279,12 +326,14 @@ class TweetParserTest {
         assertEquals("synd", post.authorHandle)
         assertEquals("https://pbs.twimg.com/s_400x400.jpg", post.authorAvatarUrl)
         assertEquals("Syndicated text", post.text)
-        assertEquals(listOf("m1", "m2"), post.media.map { it.id })
+        assertEquals(listOf("m1", "m2", "m3"), post.media.map { it.id })
         assertEquals(4000L, post.media[0].durationMs)
         assertEquals(640, post.media[0].width)
         assertEquals(360, post.media[0].height)
         assertEquals(MediaType.GIF, post.media[1].type)
         assertNull(post.media[1].durationMs)
+        assertEquals(MediaType.IMAGE, post.media[2].type)
+        assertEquals("https://pbs.twimg.com/ph.jpg?name=orig", post.media[2].variants.single().url)
 
         val tombstone = """{"__typename":"TweetTombstone"}"""
         val e = assertThrows(XDownException::class.java) {
@@ -442,6 +491,24 @@ class TweetParserTest {
         assertEquals("video/mp4", videoOriginal.mimeType)
         assertEquals(1, videoOriginal.index)
         assertTrue(buildTasks(post, emptySet(), Quality.BEST, OutputFormat.ORIGINAL).isEmpty())
+        val photoPost = parseFixture("gql_ok.json", "1194562120916045825")
+        val photoTask = buildTasks(
+            photoPost,
+            setOf(photoPost.media.first().id),
+            Quality.P480,
+            OutputFormat.GIF,
+        ).single()
+        assertTrue(photoTask.outputIsImage)
+        assertFalse(photoTask.outputIsGif)
+        assertEquals(Quality.BEST, photoTask.quality)
+        assertEquals(OutputFormat.ORIGINAL, photoTask.format)
+        assertEquals("jpg", photoTask.extension)
+        assertEquals("image/jpeg", photoTask.mimeType)
+        assertEquals(
+            "Windham6_1194562120916045825_1194562114410762241_1.jpg",
+            photoTask.plannedFileName,
+        )
+        assertEquals("1194562120916045825_1194562114410762241_BEST_ORIGINAL", photoTask.id)
     }
 
     @Test

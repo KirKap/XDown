@@ -112,11 +112,13 @@ object TweetParser {
         val type = when (obj.stringOrNull("type")) {
             "video" -> MediaType.VIDEO
             "animated_gif" -> MediaType.GIF
+            "photo" -> MediaType.IMAGE
             else -> return null
         }
         val id = obj.stringOrNull("id_str")?.takeIf { it.isNotBlank() }
             ?: obj.stringOrNull("id")?.takeIf { it.isNotBlank() }
             ?: return null
+        if (type == MediaType.IMAGE) return parseImageObject(obj, id)
         val videoInfo = obj["video_info"].objOrNull() ?: return null
         val variants = parseVariants(videoInfo["variants"] as? JsonArray)
         if (variants.isEmpty()) return null
@@ -142,6 +144,47 @@ object TweetParser {
         )
     }
 
+    private fun parseImageObject(obj: JsonObject, id: String): MediaItem? {
+        val rawUrl = obj.stringOrNull("media_url_https")
+            ?: obj.stringOrNull("media_url")
+            ?: return null
+        val url = if (rawUrl.startsWith("http://")) "https://" + rawUrl.removePrefix("http://") else rawUrl
+        if (!url.startsWith("https://")) return null
+        val original = obj["original_info"].objOrNull()
+        val large = obj["sizes"].objOrNull()?.get("large").objOrNull()
+        val width = original?.intOrNull("width")?.takeIf { it > 0 }
+            ?: large?.intOrNull("w")?.takeIf { it > 0 }
+            ?: 0
+        val height = original?.intOrNull("height")?.takeIf { it > 0 }
+            ?: large?.intOrNull("h")?.takeIf { it > 0 }
+            ?: 0
+        val originalUrl = withImageVariant(url, "orig")
+        return MediaItem(
+            id = id,
+            type = MediaType.IMAGE,
+            previewUrl = withImageVariant(url, "large"),
+            width = width,
+            height = height,
+            variants = listOf(
+                VideoVariant(
+                    url = originalUrl,
+                    width = width.takeIf { it > 0 },
+                    height = height.takeIf { it > 0 },
+                ),
+            ),
+        )
+    }
+    /** Меняет параметр name у ссылки pbs.twimg.com, сохраняя остальные параметры (например, format). */
+    fun withImageVariant(url: String, name: String): String {
+        if (!url.contains("pbs.twimg.com/")) return url
+        val base = url.substringBefore('?')
+        val params = url.substringAfter('?', "")
+            .split('&')
+            .filter { it.isNotBlank() && !it.startsWith("name=") }
+            .toMutableList()
+        params.add("name=$name")
+        return "$base?${params.joinToString("&")}"
+    }
     private fun parseVariants(array: JsonArray?): List<VideoVariant> {
         if (array == null) return emptyList()
         return array.mapNotNull { element ->

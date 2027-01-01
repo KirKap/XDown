@@ -79,6 +79,7 @@ import com.xdown.app.data.OutputFormat
 import com.xdown.app.data.ParsedPost
 import com.xdown.app.data.Quality
 import com.xdown.app.data.TweetParser
+import com.xdown.app.data.imageExtensionFromUrl
 import com.xdown.app.i18n.AppStrings
 import com.xdown.app.ui.theme.CondensedDisplay
 import com.xdown.app.ui.theme.EditorialMono
@@ -159,8 +160,10 @@ fun HomeScreen(
                 if (post.media.isEmpty()) {
                     item(key = "nomedia") { ListEntry { NoMediaCard() } }
                 } else {
-                    item(key = "controls") {
-                        ListEntry { ControlsCard(state, onQuality, onFormat) }
+                    if (post.media.any { it.type != MediaType.IMAGE }) {
+                        item(key = "controls") {
+                            ListEntry { ControlsCard(state, onQuality, onFormat) }
+                        }
                     }
                     itemsIndexed(post.media, key = { _, media -> media.id }) { index, media ->
                         ListEntry {
@@ -187,6 +190,7 @@ fun HomeScreen(
                 total = post.media.size,
                 quality = state.quality,
                 format = state.format,
+                showOptions = post.media.any { it.type != MediaType.IMAGE },
                 onDownload = onDownload,
             )
         }
@@ -487,14 +491,25 @@ private fun MediaCard(
     onToggle: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val variant = remember(media, quality) { TweetParser.selectVariant(media, quality) }
+    val isImage = media.type == MediaType.IMAGE
+    val variant = remember(media, quality) {
+        if (isImage) media.variants.firstOrNull() else TweetParser.selectVariant(media, quality)
+    }
     val press = remember { MutableInteractionSource() }
-    val isGifOutput = format == OutputFormat.GIF || media.type == MediaType.GIF
-    val meta = if (isGifOutput) {
-        AppStrings.metaToGif(media.durationMs?.let { GifTranscoder.chooseFps(it) })
-    } else {
-        listOfNotNull("MP4", variant?.bitrate?.let(AppStrings::bitrateLabel), variant?.resolutionLabel ?: media.resolutionLabel)
+    val isGifOutput = !isImage && (format == OutputFormat.GIF || media.type == MediaType.GIF)
+    val meta = when {
+        isImage -> listOfNotNull(
+            imageExtensionFromUrl(variant?.url ?: media.previewUrl).uppercase(),
+            variant?.resolutionLabel ?: media.resolutionLabel,
+        ).joinToString(" · ")
+        isGifOutput -> AppStrings.metaToGif(media.durationMs?.let { GifTranscoder.chooseFps(it) })
+        else -> listOfNotNull("MP4", variant?.bitrate?.let(AppStrings::bitrateLabel), variant?.resolutionLabel ?: media.resolutionLabel)
             .joinToString(" · ")
+    }
+    val previewRatio = if (isImage && media.width > 0 && media.height > 0) {
+        (media.width.toFloat() / media.height).coerceIn(0.75f, 1.91f)
+    } else {
+        16f / 9f
     }
 
     Surface(
@@ -515,15 +530,20 @@ private fun MediaCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                    .aspectRatio(previewRatio),
             ) {
                 MediaThumbnail(
                     url = media.previewUrl,
                     modifier = Modifier.fillMaxSize(),
                     iconSize = 34.dp,
+                    isImage = isImage,
                 )
                 OverlayBadge(
-                    text = if (media.type == MediaType.GIF) "GIF" else AppStrings.videoLabel,
+                    text = when (media.type) {
+                        MediaType.GIF -> "GIF"
+                        MediaType.IMAGE -> AppStrings.photoLabel
+                        MediaType.VIDEO -> AppStrings.videoLabel
+                    },
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp),
@@ -835,6 +855,7 @@ private fun DownloadBar(
     total: Int,
     quality: Quality,
     format: OutputFormat,
+    showOptions: Boolean,
     onDownload: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -865,7 +886,7 @@ private fun DownloadBar(
                     Quality.P480 -> AppStrings.quality480
                 }
                 val formatLabel = if (format == OutputFormat.ORIGINAL) AppStrings.formatOriginal else AppStrings.formatGif
-                if (LocalDensity.current.fontScale <= 1.25f) Text(
+                if (showOptions && LocalDensity.current.fontScale <= 1.25f) Text(
                     text = "$formatLabel / $qualityLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,

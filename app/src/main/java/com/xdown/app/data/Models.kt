@@ -3,7 +3,7 @@ package com.xdown.app.data
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class MediaType { VIDEO, GIF }
+enum class MediaType { VIDEO, GIF, IMAGE }
 
 @Serializable
 enum class Quality { BEST, P720, P480 }
@@ -82,10 +82,22 @@ data class DownloadTask(
     val sizeBytes: Long = 0L,
     val savedAt: Long = 0L,
 ) {
+    /** Фото всегда сохраняется в исходном формате и не перекодируется в GIF. */
+    val outputIsImage: Boolean get() = media.type == MediaType.IMAGE
     /** Итоговый формат файла: GIF, если так выбран пользователем или вложение — animated_gif. */
-    val outputIsGif: Boolean get() = format == OutputFormat.GIF || media.type == MediaType.GIF
-    val extension: String get() = if (outputIsGif) "gif" else "mp4"
-    val mimeType: String get() = if (outputIsGif) "image/gif" else "video/mp4"
+    val outputIsGif: Boolean get() = !outputIsImage && (format == OutputFormat.GIF || media.type == MediaType.GIF)
+    val extension: String
+        get() = when {
+            outputIsImage -> imageExtensionFromUrl(media.variants.firstOrNull()?.url ?: media.previewUrl)
+            outputIsGif -> "gif"
+            else -> "mp4"
+        }
+    val mimeType: String
+        get() = when {
+            outputIsImage -> imageMimeTypeFromUrl(media.variants.firstOrNull()?.url ?: media.previewUrl)
+            outputIsGif -> "image/gif"
+            else -> "video/mp4"
+        }
     val isActive: Boolean
         get() = status == TaskStatus.QUEUED || status == TaskStatus.DOWNLOADING || status == TaskStatus.ENCODING
     val plannedFileName: String get() = buildFileName(authorHandle, tweetId, mediaId, index, extension)
@@ -94,6 +106,27 @@ data class DownloadTask(
         fun createId(tweetId: String, mediaId: String, quality: Quality, format: OutputFormat): String =
             "${tweetId}_${mediaId}_${quality.name}_${format.name}"
     }
+}
+
+/** Расширение изображения из параметра format или пути URL; по умолчанию jpg. */
+fun imageExtensionFromUrl(url: String): String {
+    val format = Regex("[?&](?:format|f)=([A-Za-z0-9]+)").find(url)?.groupValues?.get(1)
+    val pathExt = url.substringBefore('?').substringAfterLast('.', "")
+    val candidate = (format ?: pathExt).lowercase()
+    return when (candidate) {
+        "jpeg", "jpg" -> "jpg"
+        "png" -> "png"
+        "webp" -> "webp"
+        "gif" -> "gif"
+        else -> "jpg"
+    }
+}
+
+fun imageMimeTypeFromUrl(url: String): String = when (imageExtensionFromUrl(url)) {
+    "png" -> "image/png"
+    "webp" -> "image/webp"
+    "gif" -> "image/gif"
+    else -> "image/jpeg"
 }
 
 /**
@@ -123,8 +156,11 @@ fun buildTasks(post: ParsedPost, mediaIds: Set<String>, quality: Quality, format
     val handle = post.authorHandle
     return post.media.mapIndexedNotNull { i, media ->
         if (media.id !in mediaIds) return@mapIndexedNotNull null
+        val isImage = media.type == MediaType.IMAGE
+        val taskQuality = if (isImage) Quality.BEST else quality
+        val taskFormat = if (isImage) OutputFormat.ORIGINAL else format
         DownloadTask(
-            id = DownloadTask.createId(post.tweetId, media.id, quality, format),
+            id = DownloadTask.createId(post.tweetId, media.id, taskQuality, taskFormat),
             tweetId = post.tweetId,
             mediaId = media.id,
             authorHandle = handle,
@@ -132,8 +168,8 @@ fun buildTasks(post: ParsedPost, mediaIds: Set<String>, quality: Quality, format
             previewUrl = media.previewUrl,
             media = media,
             index = i + 1,
-            quality = quality,
-            format = format,
+            quality = taskQuality,
+            format = taskFormat,
         )
     }
 }
